@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Library Analytics Dashboard</title>
+    
+    <!-- External Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --accent-blue: #0284c7;
+            --accent-hover: #0369a1;
+            --th-bg: #2b7095;
+            --th-text: #ffffff;
+            --td-border: #a8cbe2;
+            --row-alt: #f1f5f9;
+            --row-hover: #e2e8f0;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            padding: 30px 20px;
+            min-height: 100vh;
+        }
+
+        .container { max-width: 1150px; margin: 0 auto; }
+
+        .header { text-align: center; margin-bottom: 24px; }
+        .header h1 { font-size: 2.1rem; font-weight: 700; color: var(--text-main); letter-spacing: -0.5px; }
+        .header p { color: var(--text-muted); margin-top: 6px; font-size: 0.95rem; }
+
+        /* KPI Cards */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+            display: none;
+        }
+
+        .kpi-card {
+            background: var(--card-bg);
+            padding: 18px 20px;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            border: 1px solid #e2e8f0;
+        }
+
+        .kpi-title { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+        .kpi-value { font-size: 1.6rem; font-weight: 700; color: var(--accent-blue); margin-top: 6px; }
+
+        /* Upload & Controls Card */
+        .controls-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px 24px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e2e8f0;
+            margin-bottom: 24px;
+        }
+
+        .upload-row {
+            display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+        }
+
+        .file-upload-wrapper { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 250px; }
+        .file-upload-wrapper label { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+        
+        input[type="file"] { font-family: inherit; font-size: 0.9rem; color: var(--text-main); }
+        input[type="file"]::file-selector-button {
+            background: #f1f5f9; border: 1px solid #cbd5e1; padding: 8px 16px;
+            border-radius: 6px; font-weight: 600; cursor: pointer; margin-right: 12px; transition: all 0.2s;
+        }
+        input[type="file"]::file-selector-button:hover { background: #e2e8f0; }
+
+        /* Filter Toolbar */
+        .toolbar {
+            display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
+            margin-top: 20px; padding-top: 20px; border-top: 1px solid #e2e8f0;
+            display: none;
+        }
+
+        .filter-group { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 160px; }
+        .filter-group label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; }
+        
+        .filter-group select, .filter-group input {
+            padding: 9px 12px; border-radius: 6px; border: 1px solid #cbd5e1;
+            font-family: inherit; font-size: 0.88rem; color: var(--text-main); background: #f8fafc;
+            outline: none; transition: border-color 0.2s;
+        }
+        .filter-group select:focus, .filter-group input:focus { border-color: var(--accent-blue); background: #fff; }
+
+        .btn-group { display: flex; gap: 10px; margin-left: auto; align-self: flex-end; }
+        
+        .btn {
+            padding: 9px 16px; border-radius: 6px; font-family: inherit; font-weight: 600;
+            font-size: 0.88rem; cursor: pointer; border: none; display: flex; align-items: center; gap: 6px; transition: all 0.2s;
+        }
+        .btn-primary { background: var(--accent-blue); color: white; }
+        .btn-primary:hover { background: var(--accent-hover); }
+        .btn-outline { background: white; border: 1px solid #cbd5e1; color: var(--text-main); }
+        .btn-outline:hover { background: #f8fafc; border-color: #94a3b8; }
+
+        /* Table Report Area */
+        .report-wrapper {
+            background: var(--card-bg); padding: 24px; border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05); border: 1px solid #e2e8f0;
+            overflow-x: auto; display: none;
+        }
+        
+        #captureArea { background: white; padding: 12px; display: inline-block; min-width: 100%; }
+
+        .report-title {
+            background: var(--th-bg); color: var(--th-text); text-align: center;
+            font-size: 1.2rem; font-weight: 700; padding: 10px; outline: none;
+            border: 2px solid var(--td-border); border-bottom: none; cursor: text;
+        }
+        .report-title:focus { background: #215978; }
+
+        .report-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; border: 2px solid var(--td-border); }
+        .report-table th, .report-table td { border: 1px solid var(--td-border); padding: 8px 12px; }
+        
+        .report-table th {
+            background: var(--row-alt); font-weight: 700; text-align: right; cursor: pointer; user-select: none;
+            transition: background 0.2s;
+        }
+        .report-table th:hover { background: #dbeafe; }
+        .report-table th:first-child { text-align: left; }
+        
+        .report-table td { text-align: right; font-variant-numeric: tabular-nums; }
+        .report-table td:first-child { text-align: left; font-weight: 500; }
+        
+        .report-table tbody tr:nth-child(even) { background-color: var(--row-alt); }
+        .report-table tbody tr:hover { background-color: var(--row-hover); }
+        
+        .grand-total { font-weight: 700; background-color: var(--row-alt); }
+        .grand-total td { border-top: 2px solid var(--td-border); border-bottom: 2px solid var(--td-border); }
+
+        svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>Digital Library Analytics</h1>
+        <p>Interactive Multi-File Analytics Dashboard</p>
+    </div>
+
+    <!-- KPI Metrics Dashboard -->
+    <div class="kpi-grid" id="kpiGrid">
+        <div class="kpi-card">
+            <div class="kpi-title">Total Watched Duration</div>
+            <div class="kpi-value" id="kpiTotalMin">0 Mins</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Active Branches</div>
+            <div class="kpi-value" id="kpiBranches">0</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Top Performing Branch</div>
+            <div class="kpi-value" id="kpiTopBranch" style="font-size: 1.05rem; line-height: 1.4;">-</div>
+        </div>
+    </div>
+
+    <!-- Upload & Controls -->
+    <div class="controls-card">
+        <div class="upload-row">
+            <div class="file-upload-wrapper">
+                <label for="excelFile">Upload Master Data (Select one or multiple .xlsx / .csv files)</label>
+                <input type="file" id="excelFile" accept=".xlsx, .xls, .csv" multiple>
+            </div>
+            <button class="btn btn-primary" id="loadDataBtn" onclick="loadData()">
+                <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.73l-6.9 6.9a2.12 2.12 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.73-7.94l-3.76 3.76z"></path></svg>
+                Process All Files
+            </button>
+        </div>
+
+        <!-- Filter Toolbar -->
+        <div class="toolbar" id="toolbar">
+            <div class="filter-group">
+                <label>Search Branch</label>
+                <input type="text" id="searchInput" list="branchDatalist" placeholder="Type or select branch..." oninput="updateReport()" autocomplete="off">
+                <datalist id="branchDatalist"></datalist>
+            </div>
+            <div class="filter-group">
+                <label>Student Level</label>
+                <select id="categoryFilter" onchange="updateReport()">
+                    <option value="All">All Levels (E-KIDZ, CHAMPS, Highschool)</option>
+                    <option value="E-KIDZ">E-KIDZ</option>
+                    <option value="E-CHAMPS">E-CHAMPS</option>
+                    <option value="Highschool">Highschool</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>State</label>
+                <select id="stateFilter" onchange="updateReport()">
+                    <option value="All">All States</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Program Segment</label>
+                <select id="segmentFilter" onchange="updateReport()">
+                    <option value="All">All Program Segments</option>
+                </select>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-outline" onclick="downloadImage()">
+                    <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"></path></svg>
+                    Image
+                </button>
+                <button class="btn btn-outline" onclick="downloadExcel()">
+                    <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    Excel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Printable & Interactive Table Area -->
+    <div class="report-wrapper" id="reportWrapper">
+        <div id="captureArea">
+            <div class="report-title" contenteditable="true" spellcheck="false" title="Click to edit title">
+                Digital Library Usage Report (in Min)
+            </div>
+            <table class="report-table" id="reportTable">
+                <thead>
+                    <tr>
+                        <th onclick="sortTable('branch')">Row Labels ↕</th>
+                        <th onclick="sortTable('echamps')">E-CHAMPS ↕</th>
+                        <th onclick="sortTable('ekidz')">E-KIDZ ↕</th>
+                        <th onclick="sortTable('highschool')">Highschool ↕</th>
+                        <th onclick="sortTable('rowTotal')">Grand Total ↕</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+                <tfoot id="tableFoot"></tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    let rawGlobalData = [];
+    let activeExportData = [];
+    let sortColumnKey = 'branch';
+    let sortAscending = true;
+
+    function getBranchSegment(branchStr) {
+        if (!branchStr) return 'Other';
+        let str = String(branchStr).trim();
+        if (str.includes('-')) {
+            let parts = str.split('-');
+            let seg = parts[parts.length - 1].trim();
+            let cleanSeg = seg.replace(/\s*\(.*?\)\s*/g, '').trim();
+            return cleanSeg || seg;
+        }
+        return 'Other';
+    }
+
+    function getCategory(className) {
+        if (!className) return 'Other';
+        let c = String(className).toUpperCase();
+        if (c.includes('CHAMP')) return 'E-CHAMPS';
+        if (c.includes('KIDZ')) return 'E-KIDZ';
+        if (c.includes('HIGH') || c.includes('SEC') || c.includes('STD') || ['5','6','7','8','9','10','11','12'].some(g => c.includes(g))) return 'Highschool';
+        return 'Other';
+    }
+
+    function formatVal(val) { return val && val > 0 ? val.toFixed(2) : ''; }
+
+    function loadData() {
+        const fileInput = document.getElementById('excelFile');
+        const btn = document.getElementById('loadDataBtn');
+        const files = Array.from(fileInput.files);
+        
+        if (!files.length) { alert("Please select at least one Excel or CSV file."); return; }
+
+        btn.disabled = true;
+        btn.innerHTML = `Processing ${files.length} File(s)...`;
+        rawGlobalData = [];
+
+        let promises = files.map(file => {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        workbook.SheetNames.forEach(sheetName => {
+                            const worksheet = workbook.Sheets[sheetName];
+                            const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+                            rawGlobalData = rawGlobalData.concat(json);
+                        });
+                        resolve();
+                    } catch (err) {
+                        reject(err);
+                    }
+                };
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        });
+
+        Promise.all(promises).then(() => {
+            populateFilters();
+            updateReport();
+            
+            document.getElementById('kpiGrid').style.display = 'grid';
+            document.getElementById('toolbar').style.display = 'flex';
+            document.getElementById('reportWrapper').style.display = 'block';
+            
+            btn.disabled = false;
+            btn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.73l-6.9 6.9a2.12 2.12 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.73-7.94l-3.76 3.76z"></path></svg> Reload Files`;
+        }).catch(error => {
+            alert("Error processing one or more files. Please check file formatting.");
+            btn.disabled = false;
+            btn.innerHTML = `Process All Files`;
+        });
+    }
+
+    function populateFilters() {
+        const states = new Set();
+        const branchSegments = new Set();
+        const branches = new Set();
+
+        rawGlobalData.forEach(row => {
+            let state = row['State'] || 'Unknown';
+            let branch = row['Branch'] || row['Row Labels'] || row['Branch Name'];
+            let segment = getBranchSegment(branch);
+            
+            if (state && state !== 'Unknown') states.add(state.trim());
+            if (segment && segment !== 'Other') branchSegments.add(segment);
+            if (branch) branches.add(String(branch).trim());
+        });
+
+        // Populate Search Autocomplete Datalist
+        const datalist = document.getElementById('branchDatalist');
+        datalist.innerHTML = '';
+        Array.from(branches).sort().forEach(b => datalist.innerHTML += `<option value="${b}">`);
+
+        // Populate State Dropdown
+        const stateSelect = document.getElementById('stateFilter');
+        stateSelect.innerHTML = '<option value="All">All States</option>';
+        Array.from(states).sort().forEach(s => stateSelect.innerHTML += `<option value="${s}">${s}</option>`);
+
+        // Populate Program Segment Dropdown
+        const segmentSelect = document.getElementById('segmentFilter');
+        segmentSelect.innerHTML = '<option value="All">All Program Segments</option>';
+        Array.from(branchSegments).sort().forEach(s => segmentSelect.innerHTML += `<option value="${s}">${s}</option>`);
+    }
+
+    function updateReport() {
+        const selectedState = document.getElementById('stateFilter').value;
+        const selectedSegment = document.getElementById('segmentFilter').value;
+        const selectedLevel = document.getElementById('categoryFilter').value;
+        const searchQuery = document.getElementById('searchInput').value.toLowerCase().trim();
+
+        let pivot = {};
+        let globalTotal = { echamps: 0, ekidz: 0, highschool: 0, overall: 0 };
+
+        rawGlobalData.forEach(row => {
+            let branch = row['Branch'] || row['Row Labels'] || row['Branch Name'];
+            let state = (row['State'] || 'Unknown').trim();
+            let branchSegment = getBranchSegment(branch);
+            let category = getCategory(row['Class'] || row['Segment']);
+            let duration = parseFloat(row['Video Watched Duration(In Mins)'] || row['Duration'] || 0);
+
+            if (!branch) return;
+            if (selectedState !== 'All' && state !== selectedState) return;
+            if (selectedSegment !== 'All' && branchSegment !== selectedSegment) return;
+            if (selectedLevel !== 'All' && category !== selectedLevel) return;
+            if (searchQuery && !branch.toLowerCase().includes(searchQuery)) return;
+
+            if (!pivot[branch]) {
+                pivot[branch] = { branch, echamps: 0, ekidz: 0, highschool: 0, rowTotal: 0 };
+            }
+
+            if (category === 'E-CHAMPS') { pivot[branch].echamps += duration; globalTotal.echamps += duration; }
+            else if (category === 'E-KIDZ') { pivot[branch].ekidz += duration; globalTotal.ekidz += duration; }
+            else if (category === 'Highschool') { pivot[branch].highschool += duration; globalTotal.highschool += duration; }
+
+            pivot[branch].rowTotal += duration;
+            globalTotal.overall += duration;
+        });
+
+        let branchArray = Object.values(pivot);
+
+        branchArray.sort((a, b) => {
+            let valA = a[sortColumnKey];
+            let valB = b[sortColumnKey];
+
+            if (typeof valA === 'string') {
+                return sortAscending ? valA.localeCompare(valB) : valB.localeCompare(valA);
+            } else {
+                return sortAscending ? valA - valB : valB - valA;
+            }
+        });
+
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+        activeExportData = [];
+
+        let topBranchName = '-';
+        let topBranchMin = 0;
+
+        branchArray.forEach(row => {
+            if (row.rowTotal > 0) {
+                if (row.rowTotal > topBranchMin) {
+                    topBranchMin = row.rowTotal;
+                    topBranchName = row.branch;
+                }
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${row.branch}</td>
+                    <td>${formatVal(row.echamps)}</td>
+                    <td>${formatVal(row.ekidz)}</td>
+                    <td>${formatVal(row.highschool)}</td>
+                    <td style="font-weight: 600;">${formatVal(row.rowTotal)}</td>
+                `;
+                tbody.appendChild(tr);
+
+                activeExportData.push({
+                    "Row Labels": row.branch,
+                    "E-CHAMPS": row.echamps > 0 ? row.echamps.toFixed(2) : "",
+                    "E-KIDZ": row.ekidz > 0 ? row.ekidz.toFixed(2) : "",
+                    "Highschool": row.highschool > 0 ? row.highschool.toFixed(2) : "",
+                    "Grand Total": row.rowTotal > 0 ? row.rowTotal.toFixed(2) : ""
+                });
+            }
+        });
+
+        const tfoot = document.getElementById('tableFoot');
+        if (globalTotal.overall > 0) {
+            tfoot.innerHTML = `
+                <tr class="grand-total">
+                    <td>Grand Total</td>
+                    <td>${formatVal(globalTotal.echamps)}</td>
+                    <td>${formatVal(globalTotal.ekidz)}</td>
+                    <td>${formatVal(globalTotal.highschool)}</td>
+                    <td>${formatVal(globalTotal.overall)}</td>
+                </tr>
+            `;
+
+            activeExportData.push({
+                "Row Labels": "Grand Total",
+                "E-CHAMPS": globalTotal.echamps.toFixed(2),
+                "E-KIDZ": globalTotal.ekidz.toFixed(2),
+                "Highschool": globalTotal.highschool.toFixed(2),
+                "Grand Total": globalTotal.overall.toFixed(2)
+            });
+        } else {
+            tfoot.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 20px; color: #64748b;">No matching records found</td></tr>`;
+        }
+
+        document.getElementById('kpiTotalMin').innerText = `${globalTotal.overall.toFixed(0)} Mins`;
+        document.getElementById('kpiBranches').innerText = branchArray.length;
+        document.getElementById('kpiTopBranch').innerText = topBranchName !== '-' ? `${topBranchName} (${topBranchMin.toFixed(0)}m)` : '-';
+    }
+
+    function sortTable(columnKey) {
+        if (sortColumnKey === columnKey) {
+            sortAscending = !sortAscending;
+        } else {
+            sortColumnKey = columnKey;
+            sortAscending = true;
+        }
+        updateReport();
+    }
+
+    function downloadImage() {
+        const captureElement = document.getElementById('captureArea');
+        captureElement.style.padding = '0';
+        
+        html2canvas(captureElement, { scale: 2, backgroundColor: "#ffffff", useCORS: true }).then(canvas => {
+            let link = document.createElement('a');
+            link.download = 'Digital_Library_MultiFile_Report.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            captureElement.style.padding = '12px';
+        });
+    }
+
+    function downloadExcel() {
+        if (activeExportData.length === 0) return;
+        const worksheet = XLSX.utils.json_to_sheet(activeExportData);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "MultiFile Report");
+        XLSX.writeFile(workbook, "Digital_Library_MultiFile_Report.xlsx");
+    }
+</script>
+
+</body>
+</html>
